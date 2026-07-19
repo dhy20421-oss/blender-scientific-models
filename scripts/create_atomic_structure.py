@@ -13,7 +13,9 @@ def material(name, color, metallic=0.0, roughness=0.35):
     mat = bpy.data.materials.get(name) or bpy.data.materials.new(name)
     mat.diffuse_color = (*color, 1.0)
     mat.use_nodes = True
-    bsdf = mat.node_tree.nodes.get("Principled BSDF")
+    bsdf = next((node for node in mat.node_tree.nodes if node.type == "BSDF_PRINCIPLED"), None)
+    if bsdf is None:
+        bsdf = mat.node_tree.nodes.new("ShaderNodeBsdfPrincipled")
     bsdf.inputs["Base Color"].default_value = (*color, 1.0)
     bsdf.inputs["Metallic"].default_value = metallic
     bsdf.inputs["Roughness"].default_value = roughness
@@ -25,6 +27,7 @@ ZR = material("Zirconium", (0.95, 0.45, 0.12), metallic=0.55, roughness=0.22)
 CARBON = material("Carbon", (0.07, 0.08, 0.10), metallic=0.1, roughness=0.3)
 OXYGEN = material("Oxygen", (0.85, 0.08, 0.05), metallic=0.0, roughness=0.25)
 BACKGROUND = material("Backdrop", (0.015, 0.02, 0.035), roughness=0.6)
+LABEL = material("Label", (0.92, 0.95, 1.0), roughness=0.25)
 
 
 def sphere(name, location, radius, mat):
@@ -59,6 +62,20 @@ def benzene(center, radius=0.85, z=0.0):
     return points
 
 
+def label(text, location, size=0.42):
+    """Add a camera-facing scientific annotation."""
+    bpy.ops.object.text_add(location=location)
+    obj = bpy.context.object
+    obj.name = f"Label_{text}"
+    obj.data.body = text
+    obj.data.align_x = "CENTER"
+    obj.data.align_y = "CENTER"
+    obj.data.size = size
+    obj.data.extrude = 0.008
+    obj.data.materials.append(LABEL)
+    return obj
+
+
 def main():
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.object.delete(use_global=False)
@@ -81,6 +98,10 @@ def main():
     for idx, p in enumerate(((0, 0, 1.55), (0, 0, -1.55), (1.55, 0, 0), (-1.55, 0, 0), (0, 1.55, 0), (0, -1.55, 0))):
         benzene(p, radius=0.52, z=p[2])
 
+    # Labels make the figure useful as a standalone research schematic.
+    label("Ag", (0, 0, 0.82), size=0.46)
+    label("UiO-67 framework", (0, 0, -3.55), size=0.36)
+
     # Ground plane, camera, and lighting for a reproducible render.
     bpy.ops.mesh.primitive_plane_add(size=24, location=(0, 0, -4.0))
     plane = bpy.context.object
@@ -102,15 +123,19 @@ def main():
     bpy.context.object.data.size = 5
 
     scene = bpy.context.scene
-    scene.render.engine = "BLENDER_EEVEE_NEXT"
+    try:
+        scene.render.engine = "BLENDER_EEVEE_NEXT"
+    except TypeError:
+        # Blender 5.0 exposes the same realtime engine as BLENDER_EEVEE.
+        scene.render.engine = "BLENDER_EEVEE"
     scene.render.resolution_x = 900
     scene.render.resolution_y = 900
     scene.render.resolution_percentage = 100
     scene.render.image_settings.file_format = "PNG"
-    scene.render.filepath = "//Ag_at_UiO67.png"
+    scene.render.filepath = "//Ag_at_UiO67_labeled.png"
     scene.world.color = (0.005, 0.008, 0.015)
     scene.render.film_transparent = False
-    bpy.ops.wm.save_as_mainfile(filepath="//Ag_at_UiO67.blend")
+    bpy.ops.wm.save_as_mainfile(filepath="//Ag_at_UiO67_labeled.blend")
     bpy.ops.render.render(write_still=True)
 
 
